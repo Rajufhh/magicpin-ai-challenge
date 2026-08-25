@@ -696,8 +696,20 @@ class VeraRequestHandler(BaseHTTPRequestHandler):
                 "version": "2.0.0",
                 "submitted_at": "2026-04-26T08:00:00Z"
             })
+        elif self.path in ("/", "/v1"):
+            self._send_json(200, {
+                "service": "magicpin Vera 2.0 AI Assistant API",
+                "status": "online",
+                "endpoints": {
+                    "health": "GET /v1/healthz",
+                    "metadata": "GET /v1/metadata",
+                    "context_store": "POST /v1/context",
+                    "trigger_eval": "POST /v1/tick",
+                    "reply_handler": "POST /v1/reply"
+                }
+            })
         else:
-            self._send_json(404, {"error": "not_found"})
+            self._send_json(404, {"error": "not_found", "message": f"Endpoint {self.path} not found. Try /v1/healthz or /v1/metadata"})
 
     def do_POST(self):
         content_length = int(self.headers.get("Content-Length", 0))
