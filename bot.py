@@ -677,8 +677,25 @@ class VeraRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_html(self, status: int, html_str: str):
+        body = html_str.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
-        if self.path == "/v1/healthz":
+        clean_path = self.path.split("?")[0].rstrip("/") or "/"
+        
+        if clean_path == "/favicon.ico":
+            self.send_response(204)
+            self.send_header("Connection", "close")
+            self.end_headers()
+            return
+
+        if clean_path == "/v1/healthz":
             uptime = int(time.time() - START_TIME)
             counts = GLOBAL_STORE.counts()
             self._send_json(200, {
@@ -686,7 +703,7 @@ class VeraRequestHandler(BaseHTTPRequestHandler):
                 "uptime_seconds": uptime,
                 "contexts_loaded": counts
             })
-        elif self.path == "/v1/metadata":
+        elif clean_path == "/v1/metadata":
             self._send_json(200, {
                 "team_name": "Antigravity Vera 2.0 Team",
                 "team_members": ["Vera Engineer", "magicpin Challenge Lead"],
@@ -696,18 +713,89 @@ class VeraRequestHandler(BaseHTTPRequestHandler):
                 "version": "2.0.0",
                 "submitted_at": "2026-04-26T08:00:00Z"
             })
-        elif self.path in ("/", "/v1"):
-            self._send_json(200, {
-                "service": "magicpin Vera 2.0 AI Assistant API",
-                "status": "online",
-                "endpoints": {
-                    "health": "GET /v1/healthz",
-                    "metadata": "GET /v1/metadata",
-                    "context_store": "POST /v1/context",
-                    "trigger_eval": "POST /v1/tick",
-                    "reply_handler": "POST /v1/reply"
-                }
-            })
+        elif clean_path in ("/", "/v1", "/index.html"):
+            accept_header = self.headers.get("Accept", "")
+            if "text/html" in accept_header:
+                uptime = int(time.time() - START_TIME)
+                counts = GLOBAL_STORE.counts()
+                html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>magicpin Vera 2.0 API Server</title>
+  <style>
+    :root {{ --bg: #0b0f19; --card: #161f30; --accent: #6366f1; --accent-glow: #818cf8; --text: #f3f4f6; --text-dim: #9ca3af; --green: #10b981; }}
+    body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 40px 20px; display: flex; justify-content: center; }}
+    .container {{ max-width: 780px; width: 100%; }}
+    .badge {{ display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 9999px; background: rgba(16,185,129,0.15); color: var(--green); font-size: 14px; font-weight: 600; margin-bottom: 16px; }}
+    .badge::before {{ content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }}
+    h1 {{ font-size: 32px; font-weight: 800; margin: 0 0 10px 0; background: linear-gradient(135deg, #fff, #94a3b8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }}
+    p.lead {{ color: var(--text-dim); margin-top: 0; font-size: 16px; line-height: 1.5; }}
+    .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 24px 0; }}
+    .stat-card {{ background: var(--card); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 16px; }}
+    .stat-val {{ font-size: 24px; font-weight: 700; color: var(--accent-glow); }}
+    .stat-lbl {{ font-size: 13px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; }}
+    .section {{ background: var(--card); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 24px; margin-top: 20px; }}
+    .endpoint {{ display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; margin: 8px 0; background: rgba(0,0,0,0.25); border-radius: 8px; text-decoration: none; color: inherit; border: 1px solid rgba(255,255,255,0.04); transition: all 0.2s; }}
+    .endpoint:hover {{ border-color: var(--accent); transform: translateY(-1px); }}
+    .method {{ font-weight: 700; font-size: 13px; padding: 4px 8px; border-radius: 6px; }}
+    .method.get {{ background: rgba(59,130,246,0.2); color: #60a5fa; }}
+    .method.post {{ background: rgba(16,185,129,0.2); color: #34d399; }}
+    .path {{ font-family: monospace; font-size: 15px; margin-left: 10px; }}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="badge">Vera 2.0 Service Active</div>
+    <h1>magicpin Vera 2.0 AI Assistant</h1>
+    <p class="lead">Deterministic 4-Context Synthesis Engine, WhatsApp Business Multi-turn & Intent Router.</p>
+    
+    <div class="grid">
+      <div class="stat-card"><div class="stat-val">{counts['category']}</div><div class="stat-lbl">Categories</div></div>
+      <div class="stat-card"><div class="stat-val">{counts['merchant']}</div><div class="stat-lbl">Merchants</div></div>
+      <div class="stat-card"><div class="stat-val">{counts['customer']}</div><div class="stat-lbl">Customers</div></div>
+      <div class="stat-card"><div class="stat-val">{counts['trigger']}</div><div class="stat-lbl">Triggers</div></div>
+    </div>
+
+    <div class="section">
+      <h2 style="font-size: 18px; margin-top: 0;">Available API Endpoints</h2>
+      <a class="endpoint" href="/v1/healthz" target="_blank">
+        <div><span class="method get">GET</span><span class="path">/v1/healthz</span></div>
+        <span style="color: var(--text-dim); font-size: 13px;">View Health JSON &rarr;</span>
+      </a>
+      <a class="endpoint" href="/v1/metadata" target="_blank">
+        <div><span class="method get">GET</span><span class="path">/v1/metadata</span></div>
+        <span style="color: var(--text-dim); font-size: 13px;">View Team Metadata &rarr;</span>
+      </a>
+      <div class="endpoint">
+        <div><span class="method post">POST</span><span class="path">/v1/context</span></div>
+        <span style="color: var(--text-dim); font-size: 13px;">Context Store Ingestion</span>
+      </div>
+      <div class="endpoint">
+        <div><span class="method post">POST</span><span class="path">/v1/tick</span></div>
+        <span style="color: var(--text-dim); font-size: 13px;">Proactive Trigger Evaluation</span>
+      </div>
+      <div class="endpoint">
+        <div><span class="method post">POST</span><span class="path">/v1/reply</span></div>
+        <span style="color: var(--text-dim); font-size: 13px;">Multi-turn Reply & Action Router</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>"""
+                self._send_html(200, html)
+            else:
+                self._send_json(200, {
+                    "service": "magicpin Vera 2.0 AI Assistant API",
+                    "status": "online",
+                    "endpoints": {
+                        "health": "GET /v1/healthz",
+                        "metadata": "GET /v1/metadata",
+                        "context_store": "POST /v1/context",
+                        "trigger_eval": "POST /v1/tick",
+                        "reply_handler": "POST /v1/reply"
+                    }
+                })
         else:
             self._send_json(404, {"error": "not_found", "message": f"Endpoint {self.path} not found. Try /v1/healthz or /v1/metadata"})
 
